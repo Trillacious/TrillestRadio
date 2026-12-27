@@ -1,8 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/img_launcher_fg"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Official Trill Productions monogram with a neighborhood-signal arc. -->
+    <path
+        android:fillColor="#65D9FF"
+        android:pathData="M25,29 Q54,5 83,29 L79,35 Q54,15 29,35 Z" />
+    <path
+        android:fillColor="#FFBF47"
+        android:pathData="M31,37 Q54,18 77,37 L74,42 Q54,27 34,42 Z" />
+    <path
+        android:fillColor="#65D9FF"
+        android:pathData="M30,43 L78,43 L78,51 L62,51 L62,88 L46,88 L46,51 L30,51 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,47 L74,47 L74,49 L34,49 Z" />
+    <path
+        android:fillColor="#FFBF47"
+        android:pathData="M49,88 L59,88 L59,94 L49,94 Z" />
+</vector>

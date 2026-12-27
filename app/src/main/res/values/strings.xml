@@ -1,11 +1,13 @@
 <resources>
-    <string name="app_name">PoliceScanner</string>
-    <string name="app_subtitle">HLS Web Audio · Radio STT · Live Map</string>
+    <string name="app_name">Trill Neighborhood Informer</string>
+    <string name="app_subtitle">Trill Productions · Cleveland, TN · HLS · On-device STT · Live Map</string>
     <string name="nav_console">Console</string>
     <string name="nav_channels">Channels</string>
     <string name="nav_feeds">Feeds</string>
     <string name="nav_map">Map</string>
+    <string name="nav_speed">Speed</string>
     <string name="nav_clips">Clips</string>
+    <string name="nav_jail">Jail</string>
     <string name="nav_more">More</string>
     <string name="nav_favorites">Saved</string>
     <string name="nav_codes">10-Codes</string>
@@ -16,16 +18,16 @@
     <string name="buffering_label">TUNING…</string>
     <string name="offline_badge">STANDBY</string>
     <string name="error_stream_unavailable">Signal lost — tap retry or switch channel</string>
-    <string name="add_custom_feed">Add Stream URL</string>
-    <string name="disclaimer_title">Independent Community Scanner</string>
-    <string name="disclaimer_body">PoliceScanner is an unofficial directory client for publicly available radio broadcasts sourced from your configured self-hosted HLS server, the open Radio Browser community directory, NWS public weather alerts, and user-supplied GeoJSON/stream URLs. It is not affiliated with, endorsed by, or an official service of any police department, fire department, or government agency.</string>
+    <string name="add_custom_feed">Add HLS Integration</string>
+    <string name="disclaimer_title">Trill Productions Neighborhood Receiver</string>
+    <string name="disclaimer_body">Trill Neighborhood Informer is a Trill Productions receiver for the supplied Cleveland, Tennessee Broadcastify feed and manually added HLS integrations, with local transcription, NWS public weather alerts, and user-supplied GeoJSON overlays. It is not affiliated with, endorsed by, or an official service of any police department, fire department, or government agency.</string>
     <string name="cd_play_pause">Toggle stream playback</string>
     <string name="cd_stop">Stop stream playback</string>
     <string name="cd_next_feed">Tune next channel</string>
     <string name="cd_prev_feed">Tune previous channel</string>
     <string name="cd_favorite">Toggle favorite channel</string>
-    <string name="cd_add_feed">Add custom stream URL</string>
-    <string name="cd_refresh_feeds">Refresh live feed directory</string>
+    <string name="cd_add_feed">Add labeled HLS integration</string>
+    <string name="cd_refresh_feeds">Refresh local HLS feeds</string>
     <string name="cd_expand_player">Expand live tuner deck</string>
     <string name="cd_collapse_player">Collapse live tuner deck</string>
     <string name="cd_clear_search">Clear search query</string>

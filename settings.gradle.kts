@@ -23,6 +23,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "PoliceScanner"
+rootProject.name = "Trill Neighborhood Informer"
 
 include(":app")
