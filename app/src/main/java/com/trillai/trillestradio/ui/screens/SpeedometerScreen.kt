@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
+import android.view.HapticFeedbackConstants
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -17,7 +18,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDrag
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,7 +59,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -203,7 +203,7 @@ fun SpeedometerScreen(modifier: Modifier = Modifier) {
         }
         onDispose {
             try {
-                manager?.removeUpdates(listener)
+                listener?.let { manager?.removeUpdates(it) }
             } catch (_: Exception) {
                 // Permission can be revoked while this screen is visible.
             }
@@ -337,7 +337,7 @@ fun SpeedometerScreen(modifier: Modifier = Modifier) {
                                     detectTapGestures(
                                         onTap = { kilometersPerHour = !kilometersPerHour },
                                         onDoubleTap = {
-                                            view.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                             followLocation = true
                                             latestMap?.animateCamera(
                                                 CameraUpdateFactory.newLatLngZoom(
@@ -350,9 +350,9 @@ fun SpeedometerScreen(modifier: Modifier = Modifier) {
                                 }
                                 .pointerInput(Unit) {
                                     var dragDistance = 0f
-                                    detectVerticalDrag(
+                                    detectDragGestures(
                                         onDragStart = { dragDistance = 0f },
-                                        onVerticalDrag = { _, amount -> dragDistance += amount.y },
+                                        onDrag = { _, amount -> dragDistance += amount.y },
                                         onDragEnd = {
                                             if (abs(dragDistance) > 70f) detailsExpanded = !detailsExpanded
                                         },
