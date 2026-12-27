@@ -1,0 +1,6 @@
+{
+  "name": "PoliceScanner",
+  "description": "Live public-safety, weather, aviation, and community radio scanner with real-time stream playback, favorites, custom feeds, and 10-code reference.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

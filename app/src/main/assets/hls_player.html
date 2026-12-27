@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PoliceScanner WebAudio HLS Core</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+</head>
+<body style="margin:0;background:#0B0E14;">
+<audio id="radio" playsinline preload="none"></audio>
+<script>
+(function() {
+  "use strict";
+
+  const audio = document.getElementById("radio");
+  let hls = null;
+  let audioCtx = null;
+  let sourceNode = null;
+  let highPass = null;
+  let lowPass = null;
+  let compressor = null;
+  let gainNode = null;
+  let analyser = null;
+  let recordDest = null;
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  let captureStartMs = 0;
+  let captureTimeout = null;
+  let telemetryTimer = null;
+
+  let currentUrl = "";
+  let currentIsHls = false;
+  let corsAvailable = false;
+  let triedPassThrough = false;
+  let graphConnected = false;
+
+  let dsp = {
+    bandpass: true,
+    compressor: true,
+    gain: 1.0,
+    squelch: 0.04,
+    autoSquelch: false,
+  };
+
+  let squelchSpeaking = false;
+  let lastVoiceMs = 0;
+  let voiceStartMs = 0;
+
+  function emit(type, payload) {
+    try {
+      if (window.ScannerBridge && typeof window.ScannerBridge.onEngineEvent === "function") {
+        window.ScannerBridge.onEngineEvent(JSON.stringify(Object.assign({ type: type }, payload || {})));
+      }
+    } catch (_) {}
+  }
+
+  function ensureAudioGraph() {
+    if (graphConnected) return true;
+    const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextCtor) return false;
+    try {
+      audioCtx = new AudioContextCtor();
+      sourceNode = audioCtx.createMediaElementSource(audio);
+      highPass = audioCtx.createBiquadFilter();
+      highPass.type = "highpass";
+      highPass.frequency.value = 300;
+      highPass.Q.value = 0.7;
+
+      lowPass = audioCtx.createBiquadFilter();
+      lowPass.type = "lowpass";
+      lowPass.frequency.value = 3400;
+      lowPass.Q.value = 0.7;
+
+      compressor = audioCtx.createDynamicsCompressor();
+      compressor.threshold.value = -26;
+      compressor.knee.value = 18;
+      compressor.ratio.value = 6;
+      compressor.attack.value = 0.005;
+      compressor.release.value = 0.15;
+
+      gainNode = audioCtx.createGain();
+      gainNode.gain.value = dsp.gain;
+
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 64;
+      analyser.smoothingTimeConstant = 0.72;
+
+      recordDest = audioCtx.createMediaStreamDestination();
+
+      sourceNode.connect(highPass);
+      highPass.connect(lowPass);
+      lowPass.connect(compressor);
+      compressor.connect(gainNode);
+      gainNode.connect(analyser);
+      analyser.connect(audioCtx.destination);
+      analyser.connect(recordDest);
+
+      setupPcmTap(audioCtx, analyser);
+
+      applyDspNodes();
+      graphConnected = true;
+      return true;
+    } catch (err) {
+      emit("log", { message: "WebAudio graph init failed: " + String(err) });
+      return false;
+    }
+  }
+
+  let pcmProcessor = null;
+  let pcmSinkGain = null;
+  let pcmBatch = [];
+  const TARGET_SR = 16000;
+  const PCM_BATCH_SIZE = 8000; // 0.5 sec @ 16 kHz
+
+  function flushPcmBatch() {
+    if (!pcmBatch.length) return;
+    const count = pcmBatch.length;
+    const bytes = new Uint8Array(count * 2);
+    for (let i = 0; i < count; i++) {
+      const s = pcmBatch[i];
+      bytes[i * 2] = s & 0xff;
+      bytes[i * 2 + 1] = (s >> 8) & 0xff;
+    }
+    pcmBatch = [];
+    let binary = "";
+    const chunk = 0x4000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    try {
+      emit("pcm", { base64: btoa(binary), sampleRate: TARGET_SR });
+    } catch (_) {}
+  }
+
+  function setupPcmTap(ctx, inputNode) {
+    if (pcmProcessor) return;
+    try {
+      pcmProcessor = ctx.createScriptProcessor(4096, 1, 1);
+      pcmSinkGain = ctx.createGain();
+      pcmSinkGain.gain.value = 0;
+      const inRate = ctx.sampleRate || 48000;
+      const ratio = inRate / TARGET_SR;
+
+      pcmProcessor.onaudioprocess = function(ev) {
+        if (!corsAvailable || audio.paused || audio.ended) return;
+        const input = ev.inputBuffer.getChannelData(0);
+        const outLen = Math.floor(input.length / ratio);
+        for (let i = 0; i < outLen; i++) {
+          const idx = i * ratio;
+          const i0 = Math.floor(idx);
+          const i1 = Math.min(i0 + 1, input.length - 1);
+          const frac = idx - i0;
+          const sample = input[i0] * (1 - frac) + input[i1] * frac;
+          const clamped = Math.max(-1, Math.min(1, sample));
+          pcmBatch.push(clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767));
+        }
+        if (pcmBatch.length >= PCM_BATCH_SIZE) {
+          flushPcmBatch();
+        }
+      };
+
+      inputNode.connect(pcmProcessor);
+      pcmProcessor.connect(pcmSinkGain);
+      pcmSinkGain.connect(ctx.destination);
+    } catch (err) {
+      emit("log", { message: "PCM tap init failed: " + String(err) });
+    }
+  }
+
+  function applyDspNodes() {
+    if (!graphConnected || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    highPass.frequency.setTargetAtTime(dsp.bandpass ? 300 : 20, now, 0.03);
+    lowPass.frequency.setTargetAtTime(dsp.bandpass ? 3400 : 20000, now, 0.03);
+    compressor.ratio.setTargetAtTime(dsp.compressor ? 6 : 1, now, 0.03);
+    compressor.threshold.setTargetAtTime(dsp.compressor ? -26 : 0, now, 0.03);
+    gainNode.gain.setTargetAtTime(Math.max(0, Math.min(2.0, dsp.gain)), now, 0.03);
+  }
+
+  function startTelemetryLoop() {
+    if (telemetryTimer) clearInterval(telemetryTimer);
+    const freqData = new Uint8Array(32);
+    telemetryTimer = setInterval(function() {
+      if (audio.paused || audio.ended) return;
+      if (graphConnected && corsAvailable && analyser) {
+        analyser.getByteFrequencyData(freqData);
+        let sumSq = 0;
+        const bins = [];
+        for (let i = 0; i < 24; i++) {
+          const val = freqData[i] / 255;
+          bins.push(Number(val.toFixed(3)));
+          sumSq += val * val;
+        }
+        const rms = Math.sqrt(sumSq / 24);
+        emit("telemetry", { rms: Number(rms.toFixed(3)), bins: bins, cors: true });
+
+        // Auto squelch burst capture when voice energy crosses threshold
+        if (dsp.autoSquelch) {
+          const nowMs = Date.now();
+          if (rms >= dsp.squelch) {
+            if (!squelchSpeaking) {
+              squelchSpeaking = true;
+              voiceStartMs = nowMs;
+            }
+            lastVoiceMs = nowMs;
+            if (!mediaRecorder && nowMs - voiceStartMs >= 350) {
+              beginCapture(12000, true);
+            }
+          } else if (squelchSpeaking && nowMs - lastVoiceMs >= 1600) {
+            squelchSpeaking = false;
+            if (mediaRecorder) {
+              stopCapture();
+            }
+          }
+        }
+      } else {
+        emit("telemetry", { rms: 0, bins: [], cors: false });
+      }
+    }, 90);
+  }
+
+  function destroyHls() {
+    if (hls) {
+      try { hls.destroy(); } catch (_) {}
+      hls = null;
+    }
+  }
+
+  function fallbackPassThrough(reason) {
+    if (triedPassThrough || !currentUrl) {
+      emit("status", { status: "ERROR", message: reason || "Stream unavailable" });
+      return;
+    }
+    triedPassThrough = true;
+    corsAvailable = false;
+    emit("cors", { available: false, reason: reason || "CORS header absent — safe pass-through active" });
+    loadInternal(currentUrl, currentIsHls, false);
+  }
+
+  function loadInternal(url, isHls, useCors) {
+    destroyHls();
+    stopCapture(true);
+    audio.pause();
+    audio.removeAttribute("src");
+    if (useCors) {
+      audio.crossOrigin = "anonymous";
+      corsAvailable = true;
+      ensureAudioGraph();
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(function() {});
+      }
+    } else {
+      audio.removeAttribute("crossorigin");
+      corsAvailable = false;
+    }
+
+    emit("status", { status: "BUFFERING" });
+    emit("cors", { available: corsAvailable });
+
+    const HlsLib = window.Hls;
+    if (isHls && HlsLib && HlsLib.isSupported()) {
+      hls = new HlsLib({
+        lowLatencyMode: true,
+        backBufferLength: 10,
+        maxBufferLength: 12,
+        enableWorker: false,
+        xhrSetup: function(xhr) {
+          xhr.withCredentials = false;
+        },
+      });
+      hls.on(HlsLib.Events.MANIFEST_PARSED, function() {
+        audio.play().catch(function(err) {
+          emit("status", { status: "ERROR", message: "Autoplay blocked: " + String(err) });
+        });
+      });
+      hls.on(HlsLib.Events.FRAG_CHANGED, function(_, data) {
+        if (data && data.frag && data.frag.title) {
+          emit("metadata", { title: String(data.frag.title) });
+        }
+      });
+      hls.on(HlsLib.Events.ERROR, function(_, data) {
+        if (data && data.fatal) {
+          if (useCors && !triedPassThrough) {
+            fallbackPassThrough("CORS blocked HLS segment");
+          } else {
+            emit("status", { status: "ERROR", message: "HLS fatal error (" + (data.details || data.type) + ")" });
+          }
+        }
+      });
+      hls.loadSource(url);
+      hls.attachMedia(audio);
+    } else {
+      audio.src = url;
+      audio.load();
+      audio.play().catch(function(err) {
+        if (useCors && !triedPassThrough) {
+          fallbackPassThrough("CORS pass-through fallback");
+        } else {
+          emit("status", { status: "ERROR", message: "Playback failed: " + String(err) });
+        }
+      });
+    }
+    startTelemetryLoop();
+  }
+
+  audio.addEventListener("playing", function() {
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(function() {});
+    }
+    emit("status", { status: "LIVE" });
+  });
+  audio.addEventListener("waiting", function() {
+    emit("status", { status: "BUFFERING" });
+  });
+  audio.addEventListener("pause", function() {
+    if (!audio.ended && currentUrl) {
+      emit("status", { status: "PAUSED" });
+    }
+  });
+  audio.addEventListener("error", function() {
+    if (corsAvailable && !triedPassThrough) {
+      fallbackPassThrough("Stream lacks CORS headers — switched to pass-through");
+    } else if (currentUrl) {
+      emit("status", { status: "ERROR", message: "Unable to decode live stream" });
+    }
+  });
+
+  function chooseRecorderMime() {
+    if (!window.MediaRecorder) return "";
+    const candidates = [
+      "audio/webm;codecs=opus",
+      "audio/webm",
+      "audio/ogg;codecs=opus",
+      "audio/mp4",
+    ];
+    for (let i = 0; i < candidates.length; i++) {
+      if (MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
+    }
+    return "";
+  }
+
+  function beginCapture(maxDurationMs, isAuto) {
+    if (!corsAvailable || !graphConnected || !recordDest) {
+      emit("burstError", { message: "CORS-enabled HLS stream required for in-app burst capture." });
+      return;
+    }
+    if (mediaRecorder) {
+      stopCapture(false);
+      return;
+    }
+    const mime = chooseRecorderMime();
+    try {
+      recordedChunks = [];
+      mediaRecorder = mime
+        ? new MediaRecorder(recordDest.stream, { mimeType: mime, audioBitsPerSecond: 32000 })
+        : new MediaRecorder(recordDest.stream);
+      captureStartMs = Date.now();
+      mediaRecorder.ondataavailable = function(e) {
+        if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+      };
+      mediaRecorder.onstop = function() {
+        clearTimeout(captureTimeout);
+        const durationMs = Date.now() - captureStartMs;
+        const blobType = (mediaRecorder && mediaRecorder.mimeType) || mime || "audio/webm";
+        const chunks = recordedChunks;
+        mediaRecorder = null;
+        recordedChunks = [];
+        emit("captureState", { capturing: false });
+        if (!chunks.length || durationMs < 600) {
+          if (!isAuto) emit("burstError", { message: "Burst too short — wait for active voice traffic." });
+          return;
+        }
+        const blob = new Blob(chunks, { type: blobType });
+        const reader = new FileReader();
+        reader.onloadend = function() {
+          const dataUrl = String(reader.result || "");
+          const comma = dataUrl.indexOf(",");
+          if (comma >= 0) {
+            emit("burstReady", {
+              base64: dataUrl.slice(comma + 1),
+              mimeType: blobType,
+              durationMs: durationMs,
+            });
+          }
+        };
+        reader.readAsDataURL(blob);
+      };
+      mediaRecorder.start(250);
+      emit("captureState", { capturing: true, maxDurationMs: maxDurationMs });
+      captureTimeout = setTimeout(function() {
+        stopCapture(false);
+      }, Math.max(2000, Math.min(20000, maxDurationMs || 9000)));
+    } catch (err) {
+      mediaRecorder = null;
+      emit("captureState", { capturing: false });
+      emit("burstError", { message: "Recorder unavailable: " + String(err) });
+    }
+  }
+
+  function stopCapture(discard) {
+    clearTimeout(captureTimeout);
+    if (!mediaRecorder) return;
+    if (discard) {
+      recordedChunks = [];
+      try {
+        mediaRecorder.onstop = null;
+        mediaRecorder.stop();
+      } catch (_) {}
+      mediaRecorder = null;
+      emit("captureState", { capturing: false });
+      return;
+    }
+    try {
+      mediaRecorder.stop();
+    } catch (_) {
+      mediaRecorder = null;
+      emit("captureState", { capturing: false });
+    }
+  }
+
+  window.PoliceScannerEngine = {
+    loadStream: function(url, isHls) {
+      currentUrl = String(url || "");
+      currentIsHls = Boolean(isHls);
+      triedPassThrough = false;
+      loadInternal(currentUrl, currentIsHls, true);
+    },
+    pause: function() {
+      stopCapture(true);
+      audio.pause();
+      emit("status", { status: "PAUSED" });
+    },
+    resume: function() {
+      if (!currentUrl) return;
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(function() {});
+      }
+      audio.play().catch(function() {
+        loadInternal(currentUrl, currentIsHls, !triedPassThrough);
+      });
+    },
+    stop: function() {
+      stopCapture(true);
+      destroyHls();
+      currentUrl = "";
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      emit("status", { status: "IDLE" });
+      emit("telemetry", { rms: 0, bins: [], cors: false });
+    },
+    updateDsp: function(config) {
+      if (config && typeof config === "object") {
+        if (typeof config.bandpass === "boolean") dsp.bandpass = config.bandpass;
+        if (typeof config.compressor === "boolean") dsp.compressor = config.compressor;
+        if (typeof config.gain === "number") dsp.gain = config.gain;
+        if (typeof config.squelch === "number") dsp.squelch = config.squelch;
+        if (typeof config.autoSquelch === "boolean") dsp.autoSquelch = config.autoSquelch;
+        applyDspNodes();
+      }
+    },
+    captureBurst: function(durationMs) {
+      beginCapture(durationMs || 9000, false);
+    },
+    stopBurst: function() {
+      stopCapture(false);
+    },
+  };
+
+  emit("ready", { version: "1.0" });
+})();
+</script>
+</body>
+</html>
