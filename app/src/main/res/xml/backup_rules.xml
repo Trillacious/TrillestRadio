@@ -1,13 +1,17 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Legacy (pre-API 31) Auto Backup rules. Backs up small preferences (DataStore /
+  SharedPreferences), but excludes bulky or sensitive app-private data that should
+  never leave the device in a cloud backup:
+   - recordings/   captured audio clips
+   - models/       downloaded on-device STT model weights (hundreds of MB)
+   - jail-reports/ cached report artifacts
+  See https://developer.android.com/guide/topics/data/autobackup
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <include domain="sharedpref" path="." />
+    <include domain="file" path="datastore/" />
+    <exclude domain="file" path="recordings/" />
+    <exclude domain="file" path="models/" />
+    <exclude domain="file" path="jail-reports/" />
 </full-backup-content>

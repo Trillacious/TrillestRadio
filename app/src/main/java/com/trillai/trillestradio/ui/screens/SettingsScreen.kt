@@ -1,5 +1,9 @@
 package com.trillai.trillestradio.ui.screens
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,19 +31,26 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.trillai.trillestradio.R
 import com.trillai.trillestradio.data.model.SttProvider
+import com.trillai.trillestradio.permissions.AppPermissions
 import com.trillai.trillestradio.ui.components.MonoSpecPill
 import com.trillai.trillestradio.ui.state.ScannerUiState
 import com.trillai.trillestradio.ui.theme.BorderHairline
@@ -219,6 +230,11 @@ fun SettingsScreen(
                 }
             }
 
+            // Permissions & battery (runtime grants + system settings entry points)
+            item {
+                PermissionsSection()
+            }
+
             // Maintenance
             item {
                 SectionCard(title = "STORAGE & DATA") {
@@ -252,6 +268,152 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = SignalEmerald,
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionsSection() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Re-check grants whenever the screen resumes (e.g. returning from Settings).
+    var refreshTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refreshTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Read on every recomposition keyed by refreshTick + the granted state below.
+    val notificationsGranted = remember(refreshTick) { AppPermissions.hasPostNotifications(context) }
+    val locationGranted = remember(refreshTick) { AppPermissions.hasAnyLocation(context) }
+    val batteryUnrestricted = remember(refreshTick) {
+        AppPermissions.isIgnoringBatteryOptimizations(context)
+    }
+
+    var notificationsGrantedLive by remember { mutableStateOf(notificationsGranted) }
+    var locationGrantedLive by remember { mutableStateOf(locationGranted) }
+    LaunchedEffect(notificationsGranted) { notificationsGrantedLive = notificationsGranted }
+    LaunchedEffect(locationGranted) { locationGrantedLive = locationGranted }
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted -> notificationsGrantedLive = granted || AppPermissions.hasPostNotifications(context) }
+
+    val locationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results ->
+        locationGrantedLive = results.values.any { it } || AppPermissions.hasAnyLocation(context)
+    }
+
+    SectionCard(title = stringResource(R.string.perm_section_title)) {
+        PermissionRow(
+            title = stringResource(R.string.perm_notifications_title),
+            body = stringResource(R.string.perm_notifications_body),
+            granted = notificationsGrantedLive,
+            grantedLabel = stringResource(R.string.perm_granted),
+            notGrantedLabel = stringResource(R.string.perm_not_granted),
+            actionLabel = stringResource(R.string.perm_allow),
+            settingsLabel = stringResource(R.string.perm_open_settings),
+            onAction = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    AppPermissions.openNotificationSettings(context)
+                }
+            },
+            onOpenSettings = { AppPermissions.openNotificationSettings(context) },
+            testTagPrefix = "settings_perm_notifications",
+        )
+
+        PermissionRow(
+            title = stringResource(R.string.perm_location_title),
+            body = stringResource(R.string.perm_location_body),
+            granted = locationGrantedLive,
+            grantedLabel = stringResource(R.string.perm_granted),
+            notGrantedLabel = stringResource(R.string.perm_not_granted),
+            actionLabel = stringResource(R.string.perm_allow),
+            settingsLabel = stringResource(R.string.perm_open_settings),
+            onAction = {
+                locationLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                    ),
+                )
+            },
+            onOpenSettings = { AppPermissions.openAppSettings(context) },
+            testTagPrefix = "settings_perm_location",
+        )
+
+        PermissionRow(
+            title = stringResource(R.string.perm_battery_title),
+            body = stringResource(R.string.perm_battery_body),
+            granted = batteryUnrestricted,
+            grantedLabel = stringResource(R.string.perm_unrestricted),
+            notGrantedLabel = stringResource(R.string.perm_optimized),
+            actionLabel = stringResource(R.string.perm_allow_unrestricted_battery),
+            settingsLabel = null,
+            onAction = { AppPermissions.requestIgnoreBatteryOptimizations(context) },
+            onOpenSettings = null,
+            testTagPrefix = "settings_perm_battery",
+        )
+
+        Text(
+            text = stringResource(R.string.perm_microphone_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+        )
+    }
+}
+
+@Composable
+private fun PermissionRow(
+    title: String,
+    body: String,
+    granted: Boolean,
+    grantedLabel: String,
+    notGrantedLabel: String,
+    actionLabel: String,
+    settingsLabel: String?,
+    onAction: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
+    testTagPrefix: String,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+            MonoSpecPill(
+                text = if (granted) grantedLabel else notGrantedLabel,
+                color = if (granted) SignalEmerald else SignalAmber,
+            )
+        }
+        Text(body, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        if (!granted) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onAction,
+                    colors = ButtonDefaults.buttonColors(containerColor = RadarCyan, contentColor = TextInverse),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("${testTagPrefix}_action"),
+                ) {
+                    Text(actionLabel)
+                }
+                if (settingsLabel != null && onOpenSettings != null) {
+                    OutlinedButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("${testTagPrefix}_settings"),
+                    ) {
+                        Text(settingsLabel, color = TextPrimary)
+                    }
                 }
             }
         }

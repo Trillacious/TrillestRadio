@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.trillai.trillestradio.MainActivity
@@ -17,11 +18,17 @@ import com.trillai.trillestradio.R
 
 class ScannerForegroundService : Service() {
 
+    // WAKE_LOCK was declared in the manifest but never acquired, so the CPU could
+    // sleep and stall the WebView HLS audio decode / transcription pipeline while
+    // the screen was off. Held only for the lifetime of the foreground service.
+    private var wakeLock: PowerManager.WakeLock? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                releaseWakeLock()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -31,6 +38,7 @@ class ScannerForegroundService : Service() {
                 val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Trill Neighborhood Informer"
                 val subtitle = intent?.getStringExtra(EXTRA_SUBTITLE) ?: "Live HLS Audio Monitor"
                 ensureChannel()
+                acquireWakeLock()
                 val notification = buildNotification(title, subtitle)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(
@@ -44,6 +52,31 @@ class ScannerForegroundService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    @Suppress("DEPRECATION")
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        wakeLock = powerManager.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            WAKE_LOCK_TAG,
+        ).apply {
+            setReferenceCounted(false)
+            runCatching { acquire() }
+        }
+    }
+
+    private fun releaseWakeLock() {
+        runCatching {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        }
+        wakeLock = null
+    }
+
+    override fun onDestroy() {
+        releaseWakeLock()
+        super.onDestroy()
     }
 
     private fun ensureChannel() {
@@ -89,6 +122,7 @@ class ScannerForegroundService : Service() {
         private const val ACTION_STOP = "com.trillai.trillestradio.action.STOP_SCANNER"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_SUBTITLE = "subtitle"
+        private const val WAKE_LOCK_TAG = "TrillestRadio::LiveScannerAudio"
 
         fun start(context: Context, title: String, subtitle: String) {
             runCatching {
