@@ -37,7 +37,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -85,7 +84,7 @@ fun TrillBrandIntroScreen(
     )
 
     fun advance(fromUser: Boolean = true) {
-        if (fromUser) view.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (fromUser) view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         if (sceneIndex < 2) sceneIndex = sceneIndex + 1 else onFinished()
     }
 
