@@ -37,7 +37,12 @@ jobs:
       - name: Build debug APK
         run: |
           set -o pipefail
-          ./gradlew --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee build-debug.log
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee build-debug.log || {
+            echo "::group::Failure summary"
+            grep -nE "What went wrong|^e: |> |Caused by|error:|FAILURE" build-debug.log | head -60 | while IFS= read -r line; do echo "::error title=gradle::$line"; done
+            echo "::endgroup::"
+            exit 1
+          }
 
       - name: Upload build log
         if: always()
