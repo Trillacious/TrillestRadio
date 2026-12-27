@@ -1,0 +1,7 @@
+# Named Tunnel ingress template.
+# Replace your-hostname.example.com with a hostname you own and have routed to Cloudflare.
+# The local static server must be listening on port 8080.
+ingress:
+  - hostname: your-hostname.example.com
+    service: http://localhost:8080
+  - service: http_status:404

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070d16">
+  <meta name="description" content="Trill Neighborhood Informer — a Trill Productions receiver and live speed HUD.">
+  <title>Trill Neighborhood Informer · Trill Productions</title>
+  <link rel="icon" href="assets/icon.png">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script defer src="web-math.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <button class="brand" data-view="receiver" aria-label="Trill Neighborhood Informer home">
+      <img src="assets/icon.png" alt="" width="42" height="42">
+      <span><strong>Trill Neighborhood Informer</strong><small>TRILL PRODUCTIONS</small></span>
+    </button>
+    <nav aria-label="Main navigation">
+      <button class="nav-button active" data-view="receiver">Receiver</button>
+      <button class="nav-button" data-view="hud">Speed HUD</button>
+      <button class="nav-button" data-view="guide">Guide</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="view-receiver" class="view active" aria-labelledby="receiver-title">
+      <div class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">OFFICIAL TRILL PRODUCTIONS EXPERIENCE</p>
+          <h1 id="receiver-title">Trill Neighborhood<br><span>Informer</span></h1>
+          <p class="lede">A clear, calm receiver for Cleveland, Tennessee. Tune a public HLS feed, open the live HUD, and keep the guide close at hand.</p>
+          <div class="hero-actions">
+            <button id="tune-cleveland" class="primary">Tune Cleveland feed</button>
+            <button class="secondary" data-view="hud">Open Speed HUD</button>
+          </div>
+          <p class="fine-print">Not an emergency dispatch service. Use only streams you are authorized to receive.</p>
+        </div>
+        <div class="scene" aria-hidden="true">
+          <div class="scene-grid"></div>
+          <div class="cube cube-one"><i></i><b></b></div>
+          <div class="cube cube-two"><i></i><b></b></div>
+          <div class="cube cube-three"><i></i><b></b></div>
+          <div class="signal-orb"></div>
+          <p>NEIGHBORHOOD / LIVE</p>
+        </div>
+      </div>
+
+      <div class="receiver-grid">
+        <section class="panel player-panel" aria-labelledby="player-title">
+          <div class="panel-heading"><div><p class="eyebrow">WEB RECEIVER</p><h2 id="player-title">Playback deck</h2></div><span id="playback-state" class="status-pill">STANDBY</span></div>
+          <audio id="radio" preload="none"></audio>
+          <div class="player-controls">
+            <button id="play-pause" class="icon-button" aria-label="Play or pause">▶</button>
+            <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8" aria-label="Volume">
+            <button id="mute" class="secondary compact">Mute</button>
+          </div>
+          <p id="player-status" class="status-message" role="status">Choose the Cleveland feed or add an HLS integration.</p>
+          <form id="feed-form" class="feed-form">
+            <label>Feed name<input id="feed-name" name="name" type="text" maxlength="80" placeholder="My authorized HLS feed" required></label>
+            <label>Stream URL<input id="feed-url" name="url" type="url" placeholder="https://example.com/playlist.m3u8" required></label>
+            <button class="primary" type="submit">Add &amp; tune</button>
+          </form>
+          <div class="saved-heading"><h3>Saved integrations</h3><span>Stored only in this browser</span></div>
+          <div id="saved-feeds" class="saved-feeds"></div>
+        </section>
+
+        <aside class="panel info-panel">
+          <p class="eyebrow">BUILT FOR EASE OF USE</p>
+          <h2>One receiver. Three clear views.</h2>
+          <div class="feature-list">
+            <div><span>01</span><p><strong>Receive</strong><br>Use the built-in Cleveland integration or paste your own HLS URL.</p></div>
+            <div><span>02</span><p><strong>Navigate</strong><br>Allow browser location for live speed, direction, and a faint 2D map.</p></div>
+            <div><span>03</span><p><strong>Learn</strong><br>The Guide explains controls, gestures, privacy, and safe use.</p></div>
+          </div>
+          <div class="production-card"><strong>Trill Productions</strong><span>Official production branding · Version 1.0 web edition</span></div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="view-hud" class="view" aria-labelledby="hud-title" hidden>
+      <div class="section-heading">
+        <div><p class="eyebrow">LIVE DEVICE LOCATION</p><h1 id="hud-title">Speed HUD</h1><p>High-contrast instruments stay readable through daytime window reflections.</p></div>
+        <div class="hud-actions"><button id="location-button" class="primary">Enable location</button><button id="units-button" class="secondary">Switch to KM/H</button><button id="follow-button" class="secondary">Following: on</button></div>
+      </div>
+      <div class="hud-layout">
+        <div class="map-shell">
+          <div id="hud-map" aria-label="Faint live location map"></div>
+          <div id="map-fallback" class="map-fallback">Map loading…<br><small>The speedometer still works without the map.</small></div>
+          <div class="map-caption">FAINT 2D MAP · OPENFREEMAP</div>
+        </div>
+        <section class="instrument-panel" aria-label="Live speed and direction">
+          <div class="instrument-top"><span>SPEEDOMETER</span><span id="hud-status" class="status-pill">WAITING</span></div>
+          <div id="speed-dial" class="speed-dial" title="Tap for units; double-tap to follow; swipe vertically for details">
+            <div class="dial-ring"></div>
+            <div class="dial-readout"><strong id="speed-value">—</strong><span id="speed-unit">MPH</span></div>
+          </div>
+          <div class="direction-row"><div id="compass" class="compass"><span id="compass-arrow">↑</span></div><div><strong id="direction-value">DIRECTION —</strong><span id="movement-value">WAITING FOR A FIX</span></div></div>
+          <p id="location-message" class="status-message">Allow location to start the live HUD. Approximate location is enough for a basic readout.</p>
+          <div id="hud-details" class="hud-details" hidden>
+            <p id="coordinates-value">Coordinates —</p><p id="accuracy-value">Accuracy —</p><p>Tap dial: units · double-tap: follow · swipe vertically: details</p>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-guide" class="view" aria-labelledby="guide-title" hidden>
+      <div class="section-heading"><div><p class="eyebrow">TRILL PRODUCTIONS · QUICK START</p><h1 id="guide-title">A simple guide</h1><p>No account, no build step, and no hosted transcription required for this web edition.</p></div></div>
+      <div class="guide-grid">
+        <article class="panel guide-card"><span class="step">01</span><h2>Listen</h2><p>Open Receiver and choose <strong>Tune Cleveland feed</strong>. If your browser blocks playback, press the play button. Add your own HLS integration with a name and URL.</p></article>
+        <article class="panel guide-card"><span class="step">02</span><h2>Navigate</h2><p>Open Speed HUD and select <strong>Enable location</strong>. Allow location when your browser asks. The dial shows live speed and the compass shows direction when available.</p></article>
+        <article class="panel guide-card"><span class="step">03</span><h2>Use gestures</h2><p>Tap the speed dial to switch MPH/KM/H. Double-tap it to follow your location. Swipe vertically on the dial to reveal coordinates and accuracy.</p></article>
+        <article class="panel guide-card"><span class="step">04</span><h2>Stay safe</h2><p>This is not an emergency dispatch service. Follow local laws and stream terms. Location is used only by your browser to power this HUD; it is not sent to a Trill server.</p></article>
+        <article class="panel guide-card wide"><h2>Android companion</h2><p>The Android app retains its on-device transcription, clips, jail-report viewer, incident map, and opt-in LAN transcript casting. The web edition focuses on browser playback and the live HUD; it does not pretend to provide native on-device STT.</p></article>
+        <article class="panel guide-card wide"><h2>Host this folder with cloudflared</h2><p>Serve this <code>website/</code> folder on port 8080, then use <code>cloudflared tunnel --url http://localhost:8080</code> for a temporary quick tunnel. For a stable named tunnel, use the included ingress configuration and your own Cloudflare hostname. Full commands are in <code>website/README.md</code>.</p></article>
+      </div>
+    </section>
+  </main>
+  <footer><strong>Trill Neighborhood Informer</strong><span>Trill Productions · Cleveland, Tennessee</span><button data-view="guide">Usage &amp; safety guide</button></footer>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

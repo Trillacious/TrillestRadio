@@ -1,6 +1,6 @@
 {
-  "name": "PoliceScanner",
-  "description": "Live public-safety, weather, aviation, and community radio scanner with real-time stream playback, favorites, custom feeds, and 10-code reference.",
+  "name": "Trill Neighborhood Informer",
+  "description": "A Trill Productions Cleveland, Tennessee receiver with HLS playback, on-device transcription, transcript review, clips, maps, and a live speed HUD.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }
