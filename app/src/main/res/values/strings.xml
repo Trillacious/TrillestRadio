@@ -40,4 +40,19 @@
     <string name="cd_capture_burst">Capture audio burst for transcription</string>
     <string name="cd_center_map">Center map on location</string>
     <string name="cd_refresh_map">Refresh live alerts and incidents</string>
+    <string name="perm_section_title">PERMISSIONS &amp; BATTERY</string>
+    <string name="perm_notifications_title">Notifications</string>
+    <string name="perm_notifications_body">Trigger-word alerts and the live-audio notice. Audio playback and in-app banners work even if this is off.</string>
+    <string name="perm_location_title">Location</string>
+    <string name="perm_location_body">Speed, heading, and “center on me” on the map. You can allow approximate location only. Location is never uploaded.</string>
+    <string name="perm_battery_title">Battery optimization</string>
+    <string name="perm_battery_body">If the system is optimizing this app, background audio and alerts may be delayed. Allow unrestricted battery use for uninterrupted monitoring.</string>
+    <string name="perm_granted">Granted</string>
+    <string name="perm_not_granted">Not granted</string>
+    <string name="perm_optimized">Optimized</string>
+    <string name="perm_unrestricted">Unrestricted</string>
+    <string name="perm_allow">Allow</string>
+    <string name="perm_open_settings">Open Settings</string>
+    <string name="perm_allow_unrestricted_battery">Allow unrestricted battery use</string>
+    <string name="perm_microphone_note">No microphone or storage permission is needed: clips are captured from the stream itself and saved privately in the app.</string>
 </resources>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Replaces the blanket android:usesCleartextTraffic="true" that was on the
+  <application> element.
+
+  Cleartext HTTP is still permitted in the base config because this app plays
+  user-supplied HLS/HTTP stream integrations (and optional self-hosted Whisper
+  / GeoJSON endpoints) whose hosts cannot be enumerated ahead of time; many
+  public scanner streams are plain HTTP only. Everything else is hardened:
+  only system trust anchors are trusted by default, and cleartext is scoped
+  explicitly for loopback so local/LAN development endpoints keep working.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+</network-security-config>
