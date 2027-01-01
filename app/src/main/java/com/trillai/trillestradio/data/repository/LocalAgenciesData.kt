@@ -1,5 +1,6 @@
 package com.trillai.trillestradio.data.repository
 
+import com.trillai.trillestradio.BuildConfig
 import com.trillai.trillestradio.data.model.FeedCategory
 import com.trillai.trillestradio.data.model.FeedSourceType
 import com.trillai.trillestradio.data.model.ScannerFeed
@@ -8,8 +9,7 @@ import com.trillai.trillestradio.data.model.ScannerFeed
 object LocalAgenciesData {
 
     const val CLEVELAND_PD_ID = "cleveland_tn_broadcastify_9119"
-    const val CLEVELAND_FEED_URL =
-        "https://hls-o2.broadcastify.com/t/v1.eyJjIjoid2ViIiwidSI6MjUzMzg4NCwiZiI6OTExOSwidCI6MTc3OTc3OTc5NiwibiI6ImFlZTQ3Y2RkMjgzOWI3YjgifQ.UZhGGqbFuOw4iss92YlRCQ/feed/9119/playlist.m3u8"
+    val CLEVELAND_FEED_URL = BuildConfig.CLEVELAND_FEED_URL
 
     const val BRADLEY_CENTER_LAT = 35.1595
     const val BRADLEY_CENTER_LON = -84.8765

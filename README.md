@@ -5,8 +5,8 @@
 ## Android
 
 - Open the project in Android Studio with an Android SDK and JDK 17+ available.
-- Build the debug APK with `./gradlew :app:assembleDebug`.
-- Run local unit tests with `./gradlew :app:testDebugUnitTest`.
+- Set `BROADCASTIFY_FEED_URL` in the environment (or the `broadcastifyFeedUrl` Gradle property), then build with `./gradlew :app:assembleDebug` or run local unit tests with `./gradlew :app:testDebugUnitTest`.
+- The GitHub Actions workflow reads the repository Actions secret named `BROADCASTIFY_FEED_URL`.
 - The first launch presents the Trill Productions 3D intro, then the truck animation and terms gate. Skipping the intro does not bypass consent.
 - **Speed** is a new bottom-navigation tab. Allow location for live speed/direction and the faint map. Tap the dial for units, double-tap to follow, and swipe vertically for details.
 - **More → Guide** contains the in-app quick start, gesture reference, privacy notes, and production branding.

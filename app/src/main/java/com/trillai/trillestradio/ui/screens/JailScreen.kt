@@ -296,10 +296,26 @@ private fun JailRecordDetailDialog(record: JailReportRecord, onDismiss: () -> Un
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    val fullPageImage = record.pageImagePath.ifBlank { record.imagePath }
-                    if (fullPageImage.isNotBlank()) {
+                    if (record.imagePath.isNotBlank()) {
                         AsyncImage(
-                            model = File(fullPageImage),
+                            model = File(record.imagePath),
+                            contentDescription = "Larger photo for ${record.name}",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 320.dp, max = 480.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(SurfaceDeck),
+                        )
+                    }
+                    if (record.pageImagePath.isNotBlank() && record.pageImagePath != record.imagePath) {
+                        Text(
+                            text = "Original report page",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                        )
+                        AsyncImage(
+                            model = File(record.pageImagePath),
                             contentDescription = "Full PDF page for ${record.name}",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier

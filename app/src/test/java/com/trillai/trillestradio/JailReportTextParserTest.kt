@@ -3,6 +3,7 @@ package com.trillai.trillestradio
 import com.trillai.trillestradio.data.network.JailReportTextParser
 import com.trillai.trillestradio.data.network.JailReportUrl
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -17,6 +18,13 @@ class JailReportTextParserTest {
             "https://file-cdn.chattanoogan.com/old/Breaking-News/bradleycounty/arrests12.27.26.pdf",
             JailReportUrl.forDate(2026, 12, 27),
         )
+    }
+
+    @Test
+    fun rejectsInvalidCalendarDateForCdnFilename() {
+        assertThrows(java.time.DateTimeException::class.java) {
+            JailReportUrl.forDate(2025, 2, 29)
+        }
     }
 
     @Test

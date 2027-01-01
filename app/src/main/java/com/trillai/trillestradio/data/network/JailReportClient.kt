@@ -16,8 +16,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
+import java.time.ZoneId
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
@@ -30,10 +31,13 @@ class JailReportClient(
         const val CDN_DIRECTORY = JailReportUrl.DIRECTORY
         private const val MAX_PDF_BYTES = 30 * 1024 * 1024
         private const val MAX_PAGES = 100
+        private const val MAX_REPORT_AGE_DAYS = 7L
         private const val CLEVELAND_TIME_ZONE = "America/New_York"
 
         fun urlForDate(year: Int, month: Int, day: Int): String =
             JailReportUrl.forDate(year, month, day)
+
+        private class NoReportForDateException(message: String) : IOException(message)
     }
 
     init {
@@ -42,20 +46,45 @@ class JailReportClient(
 
     suspend fun loadLatest(): JailReportResult = withContext(Dispatchers.IO) {
         try {
-            val calendar = Calendar.getInstance(TimeZone.getTimeZone(CLEVELAND_TIME_ZONE))
-            val year = calendar.get(Calendar.YEAR)
-            val month = calendar.get(Calendar.MONTH) + 1
-            val day = calendar.get(Calendar.DAY_OF_MONTH)
-            val sourceUrl = JailReportUrl.forDate(year, month, day)
+            val zone = ZoneId.of(CLEVELAND_TIME_ZONE)
+            val today = LocalDate.now(zone)
+            var reportDate: LocalDate? = null
+            var sourceUrl: String? = null
+            var pdf: File? = null
+            for (daysAgo in 0L..MAX_REPORT_AGE_DAYS) {
+                val candidate = today.minusDays(daysAgo)
+                val candidateUrl = JailReportUrl.forDate(
+                    candidate.year,
+                    candidate.monthValue,
+                    candidate.dayOfMonth,
+                )
+                try {
+                    pdf = downloadPdf(
+                        candidateUrl,
+                        candidate.year,
+                        candidate.monthValue,
+                        candidate.dayOfMonth,
+                    )
+                    reportDate = candidate
+                    sourceUrl = candidateUrl
+                    break
+                } catch (error: NoReportForDateException) {
+                    if (daysAgo == MAX_REPORT_AGE_DAYS) {
+                        throw IOException("No Bradley County report was found for the last 8 days.")
+                    }
+                }
+            }
+            val selectedDate = reportDate ?: throw IOException("No Bradley County report was found.")
+            val selectedUrl = sourceUrl ?: throw IOException("No Bradley County report URL was selected.")
+            val selectedPdf = pdf ?: throw IOException("No Bradley County report file was downloaded.")
             val dateLabel = SimpleDateFormat("MMMM d, yyyy", Locale.US).apply {
                 timeZone = TimeZone.getTimeZone(CLEVELAND_TIME_ZONE)
-            }.format(calendar.time)
-            val pdf = downloadPdf(sourceUrl, year, month, day)
+            }.format(java.util.Date.from(selectedDate.atStartOfDay(zone).toInstant()))
             val pageTexts = mutableListOf<String>()
             val pageImages = mutableListOf<String>()
             val extractedImages = mutableListOf<List<String>>()
 
-            PDDocument.load(pdf).use { document ->
+            PDDocument.load(selectedPdf).use { document ->
                 val pageCount = minOf(document.numberOfPages, MAX_PAGES)
                 if (document.numberOfPages > MAX_PAGES) {
                     throw IOException("This PDF has more than $MAX_PAGES pages; refusing a partial report.")
@@ -99,7 +128,7 @@ class JailReportClient(
             }
             JailReportResult(
                 report = JailReport(
-                    sourceUrl = sourceUrl,
+                    sourceUrl = selectedUrl,
                     dateLabel = dateLabel,
                     records = records,
                     pageImagePaths = pageImages,
@@ -120,7 +149,10 @@ class JailReportClient(
             .build()
         httpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw IOException("No report at this date's CDN URL (HTTP ${response.code}).")
+                if (response.code == 404 || response.code == 410) {
+                    throw NoReportForDateException("No report at this date's CDN URL (HTTP ${response.code}).")
+                }
+                throw IOException("The CDN request failed (HTTP ${response.code}).")
             }
             val body = response.body ?: throw IOException("The CDN returned an empty response.")
             body.byteStream().use { input ->

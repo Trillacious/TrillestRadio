@@ -4,12 +4,23 @@ plugins {
   alias(libs.plugins.google.devtools.ksp)
 }
 
+val broadcastifyFeedUrl = providers.environmentVariable("BROADCASTIFY_FEED_URL").orNull
+  ?: providers.gradleProperty("broadcastifyFeedUrl").orNull
+  ?: error("Set BROADCASTIFY_FEED_URL to build with the default Broadcastify feed.")
+require(broadcastifyFeedUrl.isNotBlank()) {
+  "BROADCASTIFY_FEED_URL must not be blank."
+}
+val escapedBroadcastifyFeedUrl = broadcastifyFeedUrl
+  .replace("\\", "\\\\")
+  .replace("\"", "\\\"")
+
 android {
   namespace = "com.trillai.trillestradio"
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
     applicationId = "com.trillai.trillestradio"
+    buildConfigField("String", "CLEVELAND_FEED_URL", "\"$escapedBroadcastifyFeedUrl\"")
     minSdk = 24
     targetSdk = 37
     versionCode = 1

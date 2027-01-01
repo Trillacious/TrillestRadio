@@ -35,6 +35,8 @@ jobs:
             -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Build debug APK
+        env:
+          BROADCASTIFY_FEED_URL: ${{ secrets.BROADCASTIFY_FEED_URL }}
         run: |
           set -o pipefail
           ./gradlew --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee build-debug.log || {
