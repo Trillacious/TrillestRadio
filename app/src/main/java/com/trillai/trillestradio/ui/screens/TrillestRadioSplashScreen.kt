@@ -40,7 +40,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.font.FontWeight
@@ -292,4 +295,15 @@ private fun TruckLoadingCanvas(
             alpha = 0.35f + 0.65f * (1f - lightPhase),
         )
     }
+}
+
+/** Draws a source rect of [image] into a destination rect (Compose has no drawImageRect). */
+private fun DrawScope.drawImageRect(image: ImageBitmap, srcOffset: IntRect, dstOffset: IntRect) {
+    drawImage(
+        image = image,
+        srcOffset = IntOffset(srcOffset.left, srcOffset.top),
+        srcSize = IntSize(srcOffset.width, srcOffset.height),
+        dstOffset = IntOffset(dstOffset.left, dstOffset.top),
+        dstSize = IntSize(dstOffset.width, dstOffset.height),
+    )
 }

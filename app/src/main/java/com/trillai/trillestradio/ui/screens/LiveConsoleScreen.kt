@@ -68,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.trillai.trillestradio.audio.PlaybackStatus
+import com.trillai.trillestradio.data.model.AlertPresentation
 import com.trillai.trillestradio.data.model.ScannerFeed
 import com.trillai.trillestradio.data.model.TranscriptSegment
 import com.trillai.trillestradio.stt.OnnxModelState
